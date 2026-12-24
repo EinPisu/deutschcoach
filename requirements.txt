@@ -1,0 +1,2 @@
+# Python kerak emas. Node.js 20+ va Ollama (mahalliy model).
+# npm dependency yo'q: npm start yoki start-deutschcoach.bat
