@@ -1,5 +1,5 @@
 import http from 'node:http';
-import {createHmac,timingSafeEqual} from 'node:crypto';
+import {createHmac,timingSafeEqual,randomInt,randomBytes,createHash} from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +25,16 @@ function telegramUser(req){
  if(!Number.isFinite(auth)||auth>now+60||now-auth>86400)return null;
  try{let u=JSON.parse(q.get('user'));if(!Number.isSafeInteger(u.id)||u.id<=0)return null;return String(u.id)}catch{return null}
 }
-function allowed(req){let id=telegramUser(req);return id&&owner&&id===owner?id:null}
+// Owner-only one-time browser pairing. No code or session token is ever put in GitHub.
+const browserSessions=new Map();let pairing=null,redeemWindow=0,redeemCount=0;
+const hashToken=v=>createHash('sha256').update(v).digest('hex');
+function browserCookie(req){const cookie=typeof req.headers.cookie==='string'?req.headers.cookie:'';return cookie.match(/(?:^|;\s*)__Host-dc_session=([a-f0-9]{64})(?:;|$)/)?.[1]||''}
+function browserOwner(req){const c=browserCookie(req);if(!c||!owner)return null;let h=hashToken(c),expiry=browserSessions.get(h);if(!expiry||expiry<Date.now()){browserSessions.delete(h);return null}return owner}
+function telegramOwner(req){let id=telegramUser(req);return id&&owner&&id===owner?id:null}
+function allowed(req){return telegramOwner(req)||browserOwner(req)}
+const cookieHeader=(val,seconds)=>'__Host-dc_session='+val+'; Path=/; Max-Age='+seconds+'; Secure; HttpOnly; SameSite=Strict';
+async function readSmallJson(req){let b='';for await(const c of req){b+=c;if(b.length>512)throw Error('So‘rov juda katta')}return JSON.parse(b||'{}')}
+
 function takeQuota(id){let day=new Date().toISOString().slice(0,10),k=day+':'+id;for(let old of attempts.keys())if(!old.startsWith(day+':'))attempts.delete(old);let n=attempts.get(k)||0;if(n>=quota)return false;attempts.set(k,n+1);return true}
 async function geminiAnswer(messages,mode){
  let system=messages.filter(m=>m.role==='system').map(m=>m.content).join('\n');
@@ -52,7 +61,26 @@ const srv=http.createServer(async(req,res)=>{try{
  if(req.headers.origin){let origin=new URL(req.headers.origin);if(hosted?origin.host!==req.headers.host:(origin.origin!==('http://127.0.0.1:'+port)&&origin.origin!==('http://localhost:'+port)))return send(res,403,{error:'Faqat shu sayt'});}
  const url=new URL(req.url,'http://127.0.0.1');
  if(req.method==='GET'&&url.pathname==='/health')return send(res,200,{status:'ok'});
- if(req.method==='GET'&&url.pathname==='/api/session'){let id=hosted?telegramUser(req):null;return send(res,200,{hosted,verified:!!id,userId:id,allowed:!hosted||!!allowed(req),tokenConfigured:!!token,aiConfigured:hosted?!!geminiKey:true});}
+ if(req.method==='GET'&&url.pathname==='/api/session'){let tid=hosted?telegramUser(req):null,bid=hosted?browserOwner(req):null,id=bid||tid;return send(res,200,{hosted,verified:!!id,userId:id,allowed:!hosted||!!allowed(req),telegramOwner:!!telegramOwner(req),browserAuthenticated:!!bid,tokenConfigured:!!token,aiConfigured:hosted?!!geminiKey:true});}
+ if(req.method==='POST'&&url.pathname==='/api/pair/create'){
+   if(!hosted||!telegramOwner(req))return send(res,403,{error:'Faqat tasdiqlangan Telegram egasi kod olishi mumkin.'});
+   const code=String(randomInt(10000000,100000000));pairing={hash:hashToken(code),expires:Date.now()+5*60*1000,tries:0};return send(res,200,{code,expiresIn:300});
+ }
+ if(req.method==='POST'&&url.pathname==='/api/pair/redeem'){
+   if(!hosted||!owner)return send(res,403,{error:'Telegram egasi hali sozlanmagan.'});
+   const now=Date.now();if(now-redeemWindow>60000){redeemWindow=now;redeemCount=0}if(++redeemCount>12)return send(res,429,{error:'Bir daqiqa kutib, qayta urin.'});
+   const data=await readSmallJson(req),code=String(data.code||'');
+   if(!pairing||pairing.expires<now||pairing.tries>=5){pairing=null;return send(res,401,{error:'Kod yaroqsiz yoki eskirgan. Telegramdan yangi kod ol.'})}
+   pairing.tries++;
+   if(!/^\d{8}$/.test(code)||!timingSafeEqual(Buffer.from(hashToken(code),'hex'),Buffer.from(pairing.hash,'hex'))){if(pairing.tries>=5)pairing=null;return send(res,401,{error:'Kod noto‘g‘ri. Telegramdagi kodni tekshir.'})}
+   pairing=null;const value=randomBytes(32).toString('hex'),duration=12*60*60;
+   for(const [key,expires] of browserSessions)if(expires<now)browserSessions.delete(key);
+   while(browserSessions.size>=8)browserSessions.delete(browserSessions.keys().next().value);
+   browserSessions.set(hashToken(value),now+duration*1000);res.setHeader('Set-Cookie',cookieHeader(value,duration));return send(res,200,{ok:true});
+ }
+ if(req.method==='POST'&&url.pathname==='/api/pair/logout'){
+   const c=browserCookie(req);if(c)browserSessions.delete(hashToken(c));res.setHeader('Set-Cookie',cookieHeader('',0));return send(res,200,{ok:true});
+ }
  if(req.method==='GET'&&url.pathname==='/api/models'){if(hosted&&!allowed(req))return send(res,403,{error:'Telegram orqali egasi tasdiqlanishi kerak.'});try{return send(res,200,{models:await models()})}catch{return send(res,503,{error:'Ollama ochilmagan. Windows Start orqali Ollama’ni oching.'})}}
  if(req.method==='POST'&&url.pathname==='/api/coach'){
  const id=hosted?allowed(req):null;if(hosted&&!id)return send(res,403,{error:'Telegram orqali egasi tasdiqlanishi kerak.'});
@@ -88,7 +116,7 @@ const srv=http.createServer(async(req,res)=>{try{
  }
  return send(res,200,{answer})
  }
- const files={'/':'index.html','/app.js':'app.js','/data.js':'data.js','/style.css':'style.css','/voice.js':'voice.js','/voice-assets/ort-wasm-simd-threaded.mjs':'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs','/voice-assets/ort-wasm-simd-threaded.wasm':'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm'};
+ const files={'/':'index.html','/app.js':'app.js','/data.js':'data.js','/style.css':'style.css','/voice.js':'voice.js','/voice-worker.js':'voice-worker.js','/voice-assets/ort-wasm-simd-threaded.mjs':'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs','/voice-assets/ort-wasm-simd-threaded.wasm':'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm'};
  if(req.method!=='GET'||!files[url.pathname])return send(res,404,{error:'Sahifa topilmadi'});
  const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.mjs':'text/javascript','.wasm':'application/wasm'};
  res.writeHead(200,{'Content-Type':mime[path.extname(files[url.pathname])]+(url.pathname.endsWith('.wasm')?'':'; charset=utf-8'),'X-Content-Type-Options':'nosniff','Cache-Control':url.pathname.startsWith('/voice-assets/')?'public, max-age=604800':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://telegram.org; style-src 'self'; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://*.xethub.hf.co; media-src 'self' blob:; worker-src 'self' blob:; img-src 'self' data:; base-uri 'none'; frame-ancestors 'self' https://web.telegram.org https://*.telegram.org"});res.end(await fs.readFile(path.join(root,files[url.pathname])));

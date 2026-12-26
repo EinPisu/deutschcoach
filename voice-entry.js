@@ -1,16 +1,26 @@
-import { Gapiring, wav } from 'gapiring';
-import * as ort from 'onnxruntime-web';
-ort.env.wasm.wasmPaths = new URL('/voice-assets/', location.href).href;
-ort.env.wasm.numThreads=1;
-let modelPromise;
-export async function generateUzbek(text, onProgress=()=>{}, signal) {
-  if (!modelPromise) {
-    modelPromise=Gapiring.load({model:'edge',base:'https://huggingface.co/islomov/gapi-uz-gapiring-v2/resolve/6d66dbee4024c3a04b0ef7c74f035ff06251d758/edge/',threads:1,onProgress:(name,got,total)=>onProgress(total?Math.round(100*got/total)+'% ('+name+')':name)}).catch(e=>{modelPromise=null;throw e});
-  }
-  const model=await modelPromise;
-  if(signal?.aborted) throw new DOMException('To‘xtatildi','AbortError');
-  onProgress('Ovoz tayyorlanmoqda…');
-  const pcm=await model.speak(text,{voice:'f1',role:'assistant',manner:'warm',signal});
-  if(signal?.aborted)throw new DOMException('To‘xtatildi','AbortError');
-  return new Blob([wav(pcm)],{type:'audio/wav'});
+let worker, seq=0, pending=new Map();
+function getWorker(){
+ if(worker)return worker;
+ worker=new Worker('/voice-worker.js',{type:'module'});
+ worker.onmessage=e=>{
+  const m=e.data||{},job=pending.get(m.id);if(!job)return;
+  if(m.type==='status')job.progress(m.text);
+  if(m.type==='done'){pending.delete(m.id);job.clean();job.resolve(new Blob([m.audio],{type:'audio/wav'}))}
+  if(m.type==='error'){pending.delete(m.id);job.clean();job.reject(Error(m.text))}
+ };
+ worker.onerror=e=>{
+  for(const [id,job] of pending){job.clean();job.reject(Error(e.message||'Ovoz ishchisi to‘xtadi.'))}
+  pending.clear();worker?.terminate();worker=null;
+ };
+ return worker
+}
+export function generateUzbek(text,progress=()=>{},signal){
+ return new Promise((resolve,reject)=>{
+  if(signal?.aborted)return reject(new DOMException('To‘xtatildi','AbortError'));
+  const w=getWorker(),id=++seq;
+  function abort(){pending.delete(id);w.postMessage({kind:'cancel',id});clean();reject(new DOMException('To‘xtatildi','AbortError'))}
+  function clean(){signal?.removeEventListener('abort',abort)}
+  pending.set(id,{resolve,reject,progress,clean});signal?.addEventListener('abort',abort,{once:true});
+  w.postMessage({kind:'read',id,text})
+ })
 }

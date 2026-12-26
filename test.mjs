@@ -27,8 +27,37 @@ test('hosted Telegram owner authentication rejects missing, wrong, forged and ex
 
 test('browser voice bundle uses only the WASM runtime files served by the app', async()=>{
  const fs=await import('node:fs/promises');
- const bundle=await fs.readFile('voice.js','utf8');
+ const bundle=await fs.readFile('voice-worker.js','utf8');
  assert.match(bundle,/ort-wasm-simd-threaded\.mjs/);
  assert.match(bundle,/ort-wasm-simd-threaded\.wasm/);
  assert.doesNotMatch(bundle,/ort-wasm-simd-threaded\.jsep\.(mjs|wasm)/);
+});
+
+test('one-time Telegram owner pairing and browser session',async()=>{
+ const {createHmac}=await import('node:crypto');
+ const token='pair-test-token';let child=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:'3393',HOSTED:'1',TELEGRAM_BOT_TOKEN:token,OWNER_TELEGRAM_ID:'12345',GEMINI_API_KEY:'fake-key'}});
+ const auth=id=>{let q=new URLSearchParams({auth_date:String(Math.floor(Date.now()/1000)),user:JSON.stringify({id})});let data=[...q.entries()].sort(([a],[b])=>a<b?-1:1).map(([k,v])=>k+'='+v).join('\n');q.set('hash',createHmac('sha256',createHmac('sha256','WebAppData').update(token).digest()).update(data).digest('hex'));return q.toString()};
+ try{await once(child.stdout,'data');const base='http://127.0.0.1:3393';const post=(route,body={},headers={})=>fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
+ assert.equal((await post('/api/pair/create')).status,403);assert.equal((await post('/api/pair/create',{}, {'X-Telegram-Init-Data':auth(999)})).status,403);
+ let r=await post('/api/pair/create',{}, {'X-Telegram-Init-Data':auth(12345)});assert.equal(r.status,200);const {code}=await r.json();assert.match(code,/^\d{8}$/);
+ r=await post('/api/pair/redeem',{code:'00000000'});assert.equal(r.status,401);r=await post('/api/pair/redeem',{code});assert.equal(r.status,200);const set=r.headers.get('set-cookie');assert.match(set,/HttpOnly/);assert.match(set,/Secure/);assert.match(set,/SameSite=Strict/);let cookie=set.split(';')[0];assert.equal((await post('/api/pair/redeem',{code})).status,401);
+ r=await fetch(base+'/api/session',{headers:{Cookie:cookie}});let j=await r.json();assert.equal(j.allowed,true);assert.equal(j.browserAuthenticated,true);assert.equal(j.userId,'12345');assert.equal((await fetch(base+'/api/models',{headers:{Cookie:cookie}})).status,200);assert.equal((await fetch(base+'/api/models')).status,403);
+ assert.equal((await post('/api/pair/logout',{}, {Cookie:cookie})).status,200);assert.equal((await fetch(base+'/api/models',{headers:{Cookie:cookie}})).status,403);
+ }finally{child.kill()}
+});
+
+test('voice worker reuses both loaded model and persistent model cache',async()=>{
+ const fs=await import('node:fs/promises'),vm=await import('node:vm');
+ const source=(await fs.readFile('voice-worker-entry.js','utf8')).replace(/^import .*;$/gm,'');
+ const cached=new Map();let downloads=0,loads=0;
+ function instance(){
+  let messages=[],wake;let self={location:{href:'https://example.test/voice-worker.js'},fetch:async()=>{downloads++;return new Response('test')},caches:{open:async()=>({match:async u=>cached.has(u)?new Response(cached.get(u)):undefined,put:async(u,r)=>cached.set(u,await r.text())})},postMessage:m=>{messages.push(m);if(m.type==='done'||m.type==='error')wake?.(m)}};
+  class MockGapiring{static async load({base}){loads++;for(const p of ['bundle.json','tokenizer.json','voices/f1.bin'])await (await self.fetch(base+p)).text();return new MockGapiring()}async *stream(){yield new Float32Array(24000)}}
+  const ctx={self,Gapiring:MockGapiring,wav:a=>new Uint8Array(44+a.length*2),ort:{env:{wasm:{}}},URL,Response,AbortController,Float32Array,Uint8Array,Map,Set,DOMException,Promise};
+  vm.runInNewContext(source,ctx);
+  return async(id,text)=>{let done=new Promise(resolve=>wake=resolve);self.onmessage({data:{kind:'read',id,text}});let r=await done;assert.equal(r.type,'done');assert(r.audio.byteLength>44);return messages};
+ }
+ let read=instance();await read(1,'Salom');assert.equal(downloads,3);assert.equal(loads,1);
+ await read(2,'Bugun o‘qiymiz');assert.equal(downloads,3);assert.equal(loads,1);
+ read=instance();await read(3,'Tushunarli');assert.equal(downloads,3);assert.equal(loads,2);
 });

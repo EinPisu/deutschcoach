@@ -5,3 +5,4 @@ node_modules/
 *.log
 
 voice.js
+voice-worker.js
