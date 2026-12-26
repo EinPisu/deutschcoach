@@ -6,3 +6,4 @@ node_modules/
 
 voice.js
 voice-worker.js
+.piper/

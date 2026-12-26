@@ -61,3 +61,10 @@ test('voice worker reuses both loaded model and persistent model cache',async()=
  await read(2,'Bugun o‘qiymiz');assert.equal(downloads,3);assert.equal(loads,1);
  read=instance();await read(3,'Tushunarli');assert.equal(downloads,3);assert.equal(loads,2);
 });
+
+test('German native speech returns valid WAV and rejects unauthenticated hosted use',async(t)=>{
+ const fs=await import('node:fs/promises');try{await fs.access('.piper/READY')}catch{t.skip('native Piper unavailable on this platform');return}
+ const a=spawn(process.execPath,['server.js'],{env:{...process.env,HOSTED:'0',PORT:'3394'}}),b=spawn(process.execPath,['server.js'],{env:{...process.env,HOSTED:'1',PORT:'3395',TELEGRAM_BOT_TOKEN:'test-only',OWNER_TELEGRAM_ID:'12345'}});
+ try{await Promise.all([once(a.stdout,'data'),once(b.stdout,'data')]);const post=(port,text)=>fetch('http://127.0.0.1:'+port+'/api/tts/de',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});assert.equal((await post(3395,'Hallo')).status,403);assert.equal((await post(3394,'')).status,400);const r=await post(3394,'Heute gehe ich zur Arbeit.');assert.equal(r.status,200);assert.equal(r.headers.get('content-type'),'audio/wav');const wav=Buffer.from(await r.arrayBuffer());assert.equal(wav.subarray(0,4).toString(),'RIFF');assert.equal(wav.subarray(8,12).toString(),'WAVE');assert(wav.length>10000);await fs.writeFile('/tmp/DeutschCoach-German-Test.wav',wav);console.log('German audio generated: '+wav.length+' bytes')
+ }finally{a.kill();b.kill()}
+});

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {spawn} from 'node:child_process';
 import {createHmac,timingSafeEqual,randomInt,randomBytes,createHash} from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -33,7 +34,7 @@ function browserOwner(req){const c=browserCookie(req);if(!c||!owner)return null;
 function telegramOwner(req){let id=telegramUser(req);return id&&owner&&id===owner?id:null}
 function allowed(req){return telegramOwner(req)||browserOwner(req)}
 const cookieHeader=(val,seconds)=>'__Host-dc_session='+val+'; Path=/; Max-Age='+seconds+'; Secure; HttpOnly; SameSite=Strict';
-async function readSmallJson(req){let b='';for await(const c of req){b+=c;if(b.length>512)throw Error('So‘rov juda katta')}return JSON.parse(b||'{}')}
+async function readSmallJson(req){let b='';for await(const c of req){b+=c;if(b.length>2048)throw Error('So‘rov juda katta')}return JSON.parse(b||'{}')}
 
 function takeQuota(id){let day=new Date().toISOString().slice(0,10),k=day+':'+id;for(let old of attempts.keys())if(!old.startsWith(day+':'))attempts.delete(old);let n=attempts.get(k)||0;if(n>=quota)return false;attempts.set(k,n+1);return true}
 async function geminiAnswer(messages,mode){
@@ -45,6 +46,19 @@ async function geminiAnswer(messages,mode){
  if(!r.ok)throw Error('Gemini API javob bermadi (HTTP '+r.status+'). Server kaliti, quota yoki modelni tekshir.');
  let j=await r.json();return (j.candidates?.[0]?.content?.parts||[]).filter(x=>!x.thought).map(x=>x.text||'').join('');
 }
+// Native German speech is served to the authenticated owner only.
+const piperDir=path.join(root,'.piper'),piperBin=path.join(piperDir,'piper','piper'),piperModel=path.join(piperDir,'de_DE-kerstin-low.onnx');
+let ttsBusy=false,ttsDay='',ttsCount=0;
+function wav16(pcm){const h=Buffer.alloc(44);h.write('RIFF',0);h.writeUInt32LE(36+pcm.length,4);h.write('WAVEfmt ',8);h.writeUInt32LE(16,16);h.writeUInt16LE(1,20);h.writeUInt16LE(1,22);h.writeUInt32LE(16000,24);h.writeUInt32LE(32000,28);h.writeUInt16LE(2,32);h.writeUInt16LE(16,34);h.write('data',36);h.writeUInt32LE(pcm.length,40);return Buffer.concat([h,pcm])}
+async function germanSpeech(text,res){await fs.access(path.join(piperDir,'READY'));return new Promise((resolve,reject)=>{
+ const p=spawn(piperBin,['--model',piperModel,'--output_raw','--length_scale','1.08','--quiet'],{cwd:path.dirname(piperBin),env:{...process.env,OMP_NUM_THREADS:'1',OPENBLAS_NUM_THREADS:'1'},stdio:['pipe','pipe','ignore']});
+ let parts=[],n=0,settled=false;const finish=(e,b)=>{if(settled)return;settled=true;clearTimeout(timer);res.off('close',abort);e?reject(e):resolve(b)};
+ const abort=()=>{p.kill();finish(Error('So‘rov to‘xtatildi.'))};
+ const timer=setTimeout(()=>{p.kill();finish(Error('Nemischa ovoz vaqti tugadi. Qisqa gapni sinab ko‘r.'))},45000);res.once('close',abort);
+ p.stdout.on('data',b=>{n+=b.length;if(n>8*1024*1024){p.kill();finish(Error('Audio juda uzun.'))}else parts.push(b)});
+ p.on('error',e=>finish(e));p.on('close',code=>{if(code!==0||n<200)finish(Error('Nemischa ovoz yaratilmadi.'));else finish(null,wav16(Buffer.concat(parts)))});
+ p.stdin.on('error',e=>finish(e));p.stdin.end(text.replace(/[\r\n]+/g,' ')+'\n');
+})}
 const base=process.env.OLLAMA_URL||'http://127.0.0.1:11434';
 const models=async()=>{if(hosted)return geminiKey?[geminiModel]:[];let r=await fetch(base+'/api/tags',{signal:AbortSignal.timeout(4000)});if(!r.ok)throw Error('Ollama xatosi');return (await r.json()).models.map(m=>m.name)};
 const send=(r,s,x)=>{r.writeHead(s,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});r.end(JSON.stringify(x))};
@@ -80,6 +94,14 @@ const srv=http.createServer(async(req,res)=>{try{
  }
  if(req.method==='POST'&&url.pathname==='/api/pair/logout'){
    const c=browserCookie(req);if(c)browserSessions.delete(hashToken(c));res.setHeader('Set-Cookie',cookieHeader('',0));return send(res,200,{ok:true});
+ }
+ if(req.method==='POST'&&url.pathname==='/api/tts/de'){
+  if(hosted&&!allowed(req))return send(res,403,{error:'Nemischa ovoz uchun avval shaxsiy akkauntingga kir.'});
+  const data=await readSmallJson(req),text=typeof data.text==='string'?data.text.trim():'';
+  if(!text||text.length>350)return send(res,400,{error:'O‘qish uchun 350 belgigacha nemischa gap tanla.'});
+  if(ttsBusy)return send(res,429,{error:'Oldingi ovoz tayyorlanmoqda. Bir oz kut.'});
+  const today=new Date().toISOString().slice(0,10);if(ttsDay!==today){ttsDay=today;ttsCount=0}if(ttsCount>=200)return send(res,429,{error:'Bugungi ovoz limiti tugadi.'});
+  ttsBusy=true;try{let audio=await germanSpeech(text,res);ttsCount++;if(!res.destroyed){res.writeHead(200,{'Content-Type':'audio/wav','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(audio)}}catch(e){if(!res.destroyed)send(res,503,{error:'Nemischa ovoz serverda tayyorlanmadi. '+String(e.message||e).slice(0,90)})}finally{ttsBusy=false}return;
  }
  if(req.method==='GET'&&url.pathname==='/api/models'){if(hosted&&!allowed(req))return send(res,403,{error:'Telegram orqali egasi tasdiqlanishi kerak.'});try{return send(res,200,{models:await models()})}catch{return send(res,503,{error:'Ollama ochilmagan. Windows Start orqali Ollama’ni oching.'})}}
  if(req.method==='POST'&&url.pathname==='/api/coach'){

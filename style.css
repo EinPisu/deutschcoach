@@ -3,3 +3,18 @@
 .practicebox,.simplifybox{background:#e7f3ea;border:1px solid #bcdbca;border-radius:10px;padding:10px;margin:8px 0}.practicebox details{margin-top:8px}.simplifybox[hidden],.result[hidden],button[hidden]{display:none}
 .actions[hidden]{display:none}
 #pairpanel[hidden]{display:none}#pairpanel h3{margin-top:0}
+/* Responsive navigation: desktop sidebar, mobile two-column menu and a bottom picker. */
+main{min-width:0}.card,.hero,.split>*{min-width:0}.mobile-nav{display:none}
+@media(max-width:950px){
+ #nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;overflow:visible}
+ #nav button{white-space:normal;overflow-wrap:anywhere;font-size:14px;line-height:1.25;min-height:42px;padding:10px}
+ .mobile-nav{display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));position:fixed;bottom:0;left:0;right:0;z-index:10;background:#153c34;color:#fff;box-shadow:0 -3px 12px #153c3425}
+ .mobile-nav label{font-size:12px;white-space:nowrap}.mobile-nav select{min-width:0;flex:1;padding:8px;font-weight:650}
+ main{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
+ .actions input,.actions select{min-width:0;max-width:100%}
+}
+@media(max-width:560px){
+ main{padding-left:12px;padding-right:12px}.card{padding:12px}.hero{padding:20px 16px}.controls{width:100%;gap:6px}.controls label{min-width:0;max-width:calc(100% - 50px)}.controls select{max-width:100%}.actions button{min-height:42px}
+ .word-table table,.verb-table table{min-width:0;width:100%;display:block}.word-table thead,.verb-table thead{display:none}.word-table tbody,.verb-table tbody{display:grid;gap:10px}.word-table tr,.verb-table tr{display:block;border:1px solid var(--line);border-radius:12px;padding:8px;background:var(--bg)}.word-table td,.verb-table td{display:block;padding:5px 7px;border-bottom:0;overflow-wrap:anywhere}.verb-table td:nth-child(1)::before{content:"Infinitiv: ";font-weight:750}.verb-table td:nth-child(2)::before{content:"Präteritum: ";font-weight:750}.verb-table td:nth-child(3)::before{content:"Perfekt: ";font-weight:750}.verb-table td:nth-child(4)::before{content:"Tarjima: ";font-weight:750}.verb-table td:nth-child(5)::before{content:"Tuslanish: ";font-weight:750}
+ .scroll:not(.word-table):not(.verb-table) table{min-width:300px;font-size:12px}.scroll:not(.word-table):not(.verb-table) th,.scroll:not(.word-table):not(.verb-table) td{padding:8px 4px}
+}
