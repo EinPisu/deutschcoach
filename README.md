@@ -1,10 +1,10 @@
 # DeutschCoach — shaxsiy A2–B2 murabbiy
 
-Windows: ZIPni to'liq oching. Ollama'ni Start orqali oching. start-deutschcoach.bat ni ishga tushiring. Brauzerda http://127.0.0.1:3220 ochiladi. Node.js 20+ va mavjud lokal Ollama kerak. npm install shart emas.
+Windows: ZIPni to'liq oching. Ollama'ni Start orqali oching. start-deutschcoach.bat ni ishga tushiring. Brauzerda http://127.0.0.1:3220 ochiladi. Node.js 20+ va mavjud lokal Ollama kerak. Birinchi ishga tushirishda npm ci ovoz kutubxonalarini o‘rnatadi (internet kerak). Keyin tayyor fayllar bilan ishlaydi.
 
 AI uchun oldin yuklangan qwen3-vl:4b-instruct yoki qwen3:4b tanlang. Dastur modelni avtomatik yuklamaydi. AI bo'lmasa, lug'at, kartochkalar, test, grammatik darslar ishlaydi. AI tahlili modelga bog'liq; avtomatik baho rasmiy imtihon bahosi emas. So'z darajalari taxminiy. Mikrofon tugmasini bosish ixtiyoriy: brauzer speech recognition xizmatiga audio uzatishi mumkin. Matnni tekshirib yuboring.
 
-Shaxsiy demo: tarix localStorage'da, faqat shu brauzerda. Telegram, online server va GitHub joylash hali qilinmagan. Server faqat 127.0.0.1'ga bog'langan. Internetga ochmang. API token kerak emas. Bu keyinchalik serverga ko'chirish uchun boshlang'ich versiya, to'liq hosted akkaunt tizimi emas.
+Local rejim: tarix localStorage'da, shu brauzerda. HOSTED=1 qo‘ymasangiz server faqat 127.0.0.1'ga bog‘lanadi. Local AI uchun Gemini token kerak emas. Hosted rejim uchun pastdagi Render/Telegram bo‘limiga qarang.
 
 ## V2 — o‘rganilgan so‘zlar
 
@@ -17,3 +17,9 @@ Yodlangan so‘zlar va iboralar pastdagi bo‘limga o‘tadi. Yangi so‘zlar na
 4. Render HTTPS linkini BotFather orqali /setmenubutton (yoki Mini App konfiguratsiyasi) bilan botga ulang. Telegram orqali oching. Agar OWNER_TELEGRAM_ID hali yo'q bo'lsa, token to'g'ri bo'lganda ilova tasdiqlangan IDni ko'rsatadi; IDni Render Environment'ga kiriting va redeploy qiling. Token va API keyni GitHub yoki chatga joylamang.
 5. Onlayn AIga faqat server tasdiqlagan owner ID kiradi. Oddiy brauzerda lug'at demo ko'rinishi mumkin, AI ishlamaydi. Telegram CloudStorage mavjud bo'lsa tarix va yodlanganlar sinxronlanadi; bo'lmasa shu Telegram brauzerida localStorage. Tarixni JSON yuklab zaxira qiling. Gemini matn yuborilganida bulutli xizmatdan foydalanadi; maxfiy ma'lumot yozmang. Server va AI xizmatining xarajat/limitlari provayderga bog'liq.
 6. Local versiyada HOSTED=1 qo'ymang; Ollama localhost, npm start, 127.0.0.1:3220. Local tajribalar Telegramga avtomatik ulanmaydi.
+
+## V3 sinov — Mahiru ovozi, 30 qoida va 10 asosiy tushuncha
+A2–B2 kartochkalarida ikkala daraja tarjimasi, o‘zbekcha misollar va farq bor. Tushunmadim tugmasi ona tili asoslarini ko‘rsatadi yoki AI orqali avvalgi izohni soddalashtiradi. Nemischa misollar yonidagi karnay alohida de-DE ovozini tanlaydi. Eski yodlanganlar uchun mavjud kalitlar saqlanadi.
+Ovoz ixtiyoriy, tugmani bosgandagina ishlaydi. Gapiring Edge (Gapi, CC BY 4.0) o‘zbekcha ayol ovozi warm rejimida qurilmada ishlaydi. Birinchi yuklash taxminan 117 MB model va ONNX runtime; Telegram ichidagi brauzerda qurilma xotirasi va WASM qo‘llovi kerak. O‘qiladigan matn ovoz modeliga mahalliy uzatiladi, internet faqat model fayllari uchun. Nemischa misollar alohida qurilmadagi de-DE TTS ovozida o‘qiladi. TTS ovozi mavjud bo‘lmasa xabar chiqadi.
+Model: https://huggingface.co/islomov/gapi-uz-gapiring-v2 (CC BY 4.0). JavaScript Gapiring 0.2.0.
+Node: npm ci (voice bundle build qilinadi), npm start. .env va haqiqiy kalitlar GitHub'ga yuklanmasin.

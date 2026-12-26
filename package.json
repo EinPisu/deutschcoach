@@ -1,1 +1,18 @@
-{"name":"deutschcoach-personal","version":"1.0.0","private":true,"type":"module","scripts":{"start":"node server.js","test":"node --test test.mjs"},"engines":{"node":">=20"}}
+{
+  "name": "deutschcoach-personal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test.mjs",
+    "postinstall": "esbuild voice-entry.js --bundle --format=esm --platform=browser --external:node:* --minify --outfile=voice.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "esbuild": "0.27.0",
+    "gapiring": "0.2.0"
+  }
+}

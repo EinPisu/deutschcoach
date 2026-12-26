@@ -6,6 +6,14 @@ if errorlevel 1 (
  pause
  exit /b 1
 )
+if not exist voice.js (
+ echo Ovoz uchun kutubxonalar birinchi marta yuklanmoqda.
+ call npm.cmd ci
+ if errorlevel 1 (
+  pause
+  exit /b 1
+ )
+)
 echo DeutschCoach: http://127.0.0.1:3220
 echo AI uchun Ollama ochiq bolishi kerak.
 start "" http://127.0.0.1:3220
