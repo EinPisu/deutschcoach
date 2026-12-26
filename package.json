@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test test.mjs",
-    "postinstall": "esbuild voice-entry.js --bundle --format=esm --platform=browser --external:node:* --minify --outfile=voice.js"
+    "postinstall": "esbuild voice-entry.js --bundle --format=esm --platform=browser --alias:onnxruntime-web=onnxruntime-web/wasm --external:node:* --minify --outfile=voice.js"
   },
   "engines": {
     "node": ">=20"

@@ -24,3 +24,11 @@ test('hosted Telegram owner authentication rejects missing, wrong, forged and ex
  try{await once(child.stdout,'data');let base='http://127.0.0.1:3392',call=(url,data)=>fetch(base+url,{headers:data?{'x-telegram-init-data':data}:{}});assert.equal((await call('/health')).status,200);assert.equal((await call('/api/models')).status,403);assert.equal((await call('/api/models',auth(999))).status,403);assert.equal((await call('/api/models',auth(12345,1))).status,403);assert.equal((await call('/api/models',auth(12345).replace(/hash=./,'hash=z'))).status,403);const r=await call('/api/session',auth(12345));assert.equal((await r.json()).allowed,true);assert.equal((await call('/api/models',auth(12345))).status,200);
  }finally{child.kill()}
 });
+
+test('browser voice bundle uses only the WASM runtime files served by the app', async()=>{
+ const fs=await import('node:fs/promises');
+ const bundle=await fs.readFile('voice.js','utf8');
+ assert.match(bundle,/ort-wasm-simd-threaded\.mjs/);
+ assert.match(bundle,/ort-wasm-simd-threaded\.wasm/);
+ assert.doesNotMatch(bundle,/ort-wasm-simd-threaded\.jsep\.(mjs|wasm)/);
+});
